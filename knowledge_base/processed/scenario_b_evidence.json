@@ -1,0 +1,27 @@
+﻿{
+  "incident_id": "SYN-001",
+  "affected_asset_id": "PLC-01",
+  "incident_window": {
+    "start": "2026-12-13T09:00:00+05:30",
+    "end": "2026-12-13T09:10:00+05:30"
+  },
+  "records": [
+    {
+      "record_id": "AS-001",
+      "type": "asset",
+      "source": "synthetic_asset_inventory",
+      "asset_id": "PLC-01",
+      "criticality": "high"
+    },
+    {
+      "record_id": "AC-001",
+      "type": "access_log",
+      "source": "synthetic_access_log",
+      "asset_id": "PLC-01",
+      "timestamp": "2026-12-13T09:03:00+05:30",
+      "principal": "operator01",
+      "action": "command",
+      "access_decision": "denied"
+    }
+  ]
+}

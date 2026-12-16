@@ -1,0 +1,63 @@
+﻿{
+  "incident_id": "SYN-001",
+  "affected_asset_id": "PLC-01",
+  "incident_window": {
+    "start": "2026-12-13T09:00:00+05:30",
+    "end": "2026-12-13T09:10:00+05:30"
+  },
+  "records": [
+    {
+      "record_id": "AS-001",
+      "type": "asset",
+      "source": "synthetic_asset_inventory",
+      "asset_id": "PLC-01",
+      "criticality": "high"
+    },
+    {
+      "record_id": "AC-001",
+      "type": "access_log",
+      "source": "synthetic_access_log",
+      "asset_id": "PLC-01",
+      "timestamp": "2026-12-13T09:03:00+05:30",
+      "principal": "eng1",
+      "action": "download",
+      "access_decision": "denied"
+    },
+    {
+      "record_id": "IC-001",
+      "type": "integrity_check",
+      "source": "synthetic_integrity_monitor",
+      "asset_id": "PLC-01",
+      "timestamp": "2026-12-13T09:04:00+05:30",
+      "object": "logic",
+      "modified": true
+    },
+    {
+      "record_id": "SV-001",
+      "type": "service_status",
+      "source": "synthetic_service_monitor",
+      "asset_id": "PLC-01",
+      "timestamp": "2026-12-13T09:05:00+05:30",
+      "service": "heartbeat",
+      "status": "down"
+    },
+    {
+      "record_id": "PR-001",
+      "type": "process_telemetry",
+      "source": "synthetic_process_simulator",
+      "asset_id": "PLC-01",
+      "timestamp": "2026-12-13T09:06:00+05:30",
+      "metric": "pressure",
+      "value": 120
+    },
+    {
+      "record_id": "PT-001",
+      "type": "process_threshold",
+      "source": "synthetic_process_configuration",
+      "asset_id": "PLC-01",
+      "metric": "pressure",
+      "high": 80,
+      "safety_high": 100
+    }
+  ]
+}

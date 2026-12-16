@@ -1,0 +1,170 @@
+{
+    "status": "success",
+    "incident_id": "SYN-001",
+    "incident_summary": "Unusual commands were sent to a PLC, raising concerns about unauthorized control activity.",
+    "observed_evidence": [
+        "Unusual commands were sent to a PLC."
+    ],
+    "initial_hypotheses": [
+        "The commands may represent unauthorized control activity."
+    ],
+    "unknowns": [
+        "Source of the commands",
+        "Actual command contents",
+        "Whether the commands were authorized",
+        "Whether the PLC executed the commands"
+    ],
+    "mitre_assessment": {
+        "confirmed_techniques": [],
+        "candidate_techniques": [
+            {
+                "technique_id": "T0868",
+                "name": "Detect Operating Mode",
+                "url": "https://attack.mitre.org/techniques/T0868",
+                "mapping_status": "unverified_candidate",
+                "reason": "This technique was retrieved by similarity search. Retrieval alone does not establish that the technique occurred in this incident.",
+                "supporting_evidence": [],
+                "human_review_required": true
+            },
+            {
+                "technique_id": "T1692.001",
+                "name": "Command Message",
+                "url": "https://attack.mitre.org/techniques/T1692/001",
+                "mapping_status": "unverified_candidate",
+                "reason": "This technique was retrieved by similarity search. Retrieval alone does not establish that the technique occurred in this incident.",
+                "supporting_evidence": [],
+                "human_review_required": true
+            },
+            {
+                "technique_id": "T0843.001",
+                "name": "Download All",
+                "url": "https://attack.mitre.org/techniques/T0843/001",
+                "mapping_status": "unverified_candidate",
+                "reason": "This technique was retrieved by similarity search. Retrieval alone does not establish that the technique occurred in this incident.",
+                "supporting_evidence": [],
+                "human_review_required": true
+            },
+            {
+                "technique_id": "T0843.002",
+                "name": "Online Edit",
+                "url": "https://attack.mitre.org/techniques/T0843/002",
+                "mapping_status": "unverified_candidate",
+                "reason": "This technique was retrieved by similarity search. Retrieval alone does not establish that the technique occurred in this incident.",
+                "supporting_evidence": [],
+                "human_review_required": true
+            },
+            {
+                "technique_id": "T0843.003",
+                "name": "Program Append",
+                "url": "https://attack.mitre.org/techniques/T0843/003",
+                "mapping_status": "unverified_candidate",
+                "reason": "This technique was retrieved by similarity search. Retrieval alone does not establish that the technique occurred in this incident.",
+                "supporting_evidence": [],
+                "human_review_required": true
+            }
+        ],
+        "assessment": "No technique is confirmed by this pipeline. Retrieved candidates require evidence-based analyst review."
+    },
+    "nist_context": {
+        "summary": "The incident involves the sending of commands to a PLC, which could indicate unauthorized control activity. The context includes information on PLCs, their access restrictions, and the importance of maintaining operational integrity.",
+        "retrieved_passages": [
+            {
+                "page": 196,
+                "excerpt": "process controls. An affected process may still be operating during the \nperiod of control loss but not necessarily in a desired state. \nManipulation of control \nUnauthorized changes made to programmed instructions in PLCs, RTUs, \nDCS, or SCADA controllers, alarm thresholds changed, or unauthorized \ncommands issued to control equipment. These changes could potentially \nresult in damage to equipment (if tolerances are exceeded), premature \nshutdown of processes (e.g., prematurely shutting down transmission \nlines), an environmental incident, or even disabled control equipment. \nSpoofed reporting message \nFalse information sent to an OT system operator, either for evasion or to \nimpair process control. The adversary could make the defenders and \noperators think that other errors are occurring in order to distract them \nfrom the actual source of the problem (i.e., alarm floods). \nTheft of operational information \nAdversaries may steal operational information for personal gain or to",
+                "status": "retrieved_context_not_verified_guidance"
+            },
+            {
+                "page": 38,
+                "excerpt": "control server or HMI and, therefore, primarily provide closed-loop control with minimal human \ninvolvement. PLCs have a user-programmable memory for storing instructions for the purpose of \nimplementing specific functions, such as I/O control, logic, timing, counting, three mode \nproportional-integral-derivative (PID) control, communications, arithmetic, and data and file \nprocessing. \nFigure 8 shows a PLC over a fieldbus network performing the control of a manufacturing \nprocess. The PLC is accessible via a programming interface located on an engineering \nworkstation, and data is stored in a data historian, all of which are connected on a LAN. \n \nFig. 8. A PLC control system implementation example",
+                "status": "retrieved_context_not_verified_guidance"
+            },
+            {
+                "page": 262,
+                "excerpt": "Select \nSelect \nSelect \nCM-5 (1) \nACCESS RESTRICTIONS FOR CHANGE | AUTOMATED ACCESS \nENFORCEMENT / AUDITING \n \n \nSelect \nOT Discussion: Some OT devices allow for the configuration and use of mode change switches. \nWhere available, these should be used to prevent unauthorized changes. For example, many \nPLCs have key switches that allow the device to be placed in a programming mode or a running \nmode. Those PLCs should be placed in a running or remote mode to prevent unauthorized \nprogramming changes, and the key should be removed from the key switch and managed \nappropriately. \nControl Enhancement: (1) No OT Discussion for this control. \nCM-6 \nCONFIGURATION SETTINGS \nCNTL \nNO. \nCONTROL NAME \nControl Enhancement Name \nCONTROL BASELINES \nLOW \nMOD \nHIGH \nCM-6 \nConfiguration Settings \nSelect \nSelect \nSelect \nCM-6 (1) \nCONFIGURATION SETTINGS | AUTOMATED CENTRAL MANAGEMENT / \nAPPLICATION / VERIFICATION \n \n \nSelect \nCM-6 (2) \nCONFIGURATION SETTINGS | RESPOND TO UNAUTHORIZED \nCHANGES",
+                "status": "retrieved_context_not_verified_guidance"
+            },
+            {
+                "page": 253,
+                "excerpt": "NIST SP 800-82r3 \n \nGuide to Operational Technology (OT) Security \nSeptember 2023 \n \n  \n236 \nControl Enhancement: (4) OT Discussion: Identify and communicate suspicious and anomalous \nbehaviors within the OT environment. Some examples of OT suspicious or anomalous behavior \nmay include a PLC still in programming mode when it is expected to be in run mode, process \ntrips with an undetermined root cause, malware on an HMI, unexpected mouse movement, or \nprocess changes that are not being performed by the operator.  \nRationale for adding AT-2 (4) to MOD and HIGH baselines: Training OT personnel on \npotentially suspicious communications and anomalous behaviors as well as the actions to take if \nanomalous system behavior occurs can supplement system detection and protection mechanisms \nfor improved response.  \nAT-3 \nROLE-BASED TRAINING  \nCNTL \nNO. \nCONTROL NAME \nControl Enhancement Name \nCONTROL BASELINES \nLOW \nMOD \nHIGH \nAT-3 \nRole-Based Training \nSelect \nSelect \nSelect",
+                "status": "retrieved_context_not_verified_guidance"
+            },
+            {
+                "page": 180,
+                "excerpt": "incident \nAn occurrence that actually or potentially jeopardizes the confidentiality, integrity, or availability of an information \nsystem or the information the system processes, stores, or transmits or that constitutes a violation or imminent threat \nof violation of security policies, security procedures, or acceptable use policies. [FIPS200] \nindustrial control system \nGeneral term that encompasses several types of control systems, including supervisory control and data acquisition \n(SCADA) systems, distributed control systems (DCS), and other control system configurations that are often found \nin the industrial sectors and critical infrastructures, such as programmable logic controllers (PLC). An ICS consists \nof combinations of control components (e.g., electrical, mechanical, hydraulic, pneumatic) that act together to \nachieve an industrial objective (e.g., manufacturing, transportation of matter or energy).  \ninformation security program plan",
+                "status": "retrieved_context_not_verified_guidance"
+            }
+        ],
+        "citation_warning": "A retrieved page number confirms retrieval only. It does not prove that the passage supports a specific recommendation."
+    },
+    "uncertainties": [
+        "Source of the commands",
+        "Actual command contents",
+        "Whether the commands were authorized",
+        "Whether the PLC executed the commands",
+        "The source of the commands, the actual command contents, whether the commands were authorized, and whether the PLC executed the commands."
+    ],
+    "recommendations": [
+        {
+            "action": "Preserve the available incident records and collect the original alert details for analyst review.",
+            "rationale": "The incident contains reported observations that require verification. Preserve the original evidence before drawing conclusions.",
+            "source_pages": [],
+            "citation_status": "no_nist_citation_claimed",
+            "human_approval_required": true
+        },
+        {
+            "action": "Investigate the unresolved incident details using authorized logs and approved monitoring interfaces.",
+            "rationale": "The incident report lists unresolved information. An analyst should establish the source, contents, authorization, and outcome of the reported activity.",
+            "source_pages": [],
+            "citation_status": "no_nist_citation_claimed",
+            "human_approval_required": true
+        }
+    ],
+    "validation_notes": [
+        "Original incident observations were preserved.",
+        "Hypotheses were kept separate from observations.",
+        "Unknown information was preserved.",
+        "MITRE retrieval results are labelled as unverified candidates.",
+        "No MITRE technique is automatically confirmed.",
+        "NIST passages are labelled as retrieved context.",
+        "NIST page retrieval is not treated as semantic citation validation.",
+        "Recommendations are generated by deterministic Python rules.",
+        "No autonomous PLC operation is recommended.",
+        "Human review is required before operational response."
+    ],
+    "retrieved_sources": {
+        "mitre": [
+            {
+                "technique_id": "T0868",
+                "name": "Detect Operating Mode",
+                "url": "https://attack.mitre.org/techniques/T0868"
+            },
+            {
+                "technique_id": "T1692.001",
+                "name": "Command Message",
+                "url": "https://attack.mitre.org/techniques/T1692/001"
+            },
+            {
+                "technique_id": "T0843.001",
+                "name": "Download All",
+                "url": "https://attack.mitre.org/techniques/T0843/001"
+            },
+            {
+                "technique_id": "T0843.002",
+                "name": "Online Edit",
+                "url": "https://attack.mitre.org/techniques/T0843/002"
+            },
+            {
+                "technique_id": "T0843.003",
+                "name": "Program Append",
+                "url": "https://attack.mitre.org/techniques/T0843/003"
+            }
+        ],
+        "nist_pages": [
+            38,
+            180,
+            196,
+            253,
+            262
+        ]
+    }
+}

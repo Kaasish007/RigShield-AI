@@ -1,0 +1,171 @@
+{
+    "status": "success",
+    "engine": "rigshield-deterministic-risk",
+    "engine_version": "1.1.0",
+    "input_fingerprint": "d24f0dadc33620ca892b042f996355030f4e3575b736566a0824fb2084cab0f0",
+    "incident_id": "SYN-001",
+    "risk_score": null,
+    "score_range": {
+        "minimum": 38,
+        "maximum": 83
+    },
+    "coverage_percent": 55,
+    "severity": {
+        "category": "UNDETERMINED",
+        "qualifier": "insufficient_information",
+        "explanation": "Known factors give 38/100; unknowns allow up to 83/100. Coverage is 55%. Too little is known to assign a category. This is not a finding of safety or of compromise."
+    },
+    "score_breakdown": [
+        {
+            "factor": "asset_criticality",
+            "value": "high",
+            "source": "rule:EV-ASSET-001",
+            "evidence": [
+                "{\"asset_id\": \"PLC-01\", \"criticality\": \"high\", \"record_id\": \"AS-001\", \"source\": \"synthetic_asset_inventory\", \"type\": \"asset\"}"
+            ],
+            "evidence_refs": [
+                {
+                    "record_id": "AS-001",
+                    "type": "asset",
+                    "source": "synthetic_asset_inventory"
+                }
+            ],
+            "basis": null,
+            "justification": null,
+            "rule_id": "EV-ASSET-001",
+            "method": "automatic",
+            "explanation": "Taken from asset inventory.",
+            "points": 15,
+            "max_points": 20,
+            "effect": "'high' adds 15 of 20 points."
+        },
+        {
+            "factor": "observed_behaviour",
+            "value": "anomalous_activity",
+            "source": "rule:anomaly_terms",
+            "evidence": [
+                "Unusual commands were sent to a PLC."
+            ],
+            "evidence_refs": [
+                {
+                    "type": "observed_evidence",
+                    "source": "rag.observed_evidence"
+                }
+            ],
+            "basis": null,
+            "justification": null,
+            "rule_id": "BEH-ANOMALY-TERMS",
+            "method": "automatic",
+            "explanation": "Observed evidence reports anomalous activity.",
+            "points": 8,
+            "max_points": 20,
+            "effect": "'anomalous_activity' adds 8 of 20 points."
+        },
+        {
+            "factor": "authorization_status",
+            "value": "unauthorized",
+            "source": "rule:EV-AUTH-DENIED",
+            "evidence": [
+                "{\"access_decision\": \"denied\", \"action\": \"command\", \"asset_id\": \"PLC-01\", \"principal\": \"operator01\", \"record_id\": \"AC-001\", \"source\": \"synthetic_access_log\", \"timestamp\": \"2026-12-13T09:03:00+05:30\", \"type\": \"access_log\"}"
+            ],
+            "evidence_refs": [
+                {
+                    "record_id": "AC-001",
+                    "type": "access_log",
+                    "source": "synthetic_access_log"
+                }
+            ],
+            "basis": null,
+            "justification": null,
+            "rule_id": "EV-AUTH-DENIED",
+            "method": "automatic",
+            "explanation": "An activity was denied by access control or covered by a rejected ticket.",
+            "points": 15,
+            "max_points": 15,
+            "effect": "'unauthorized' adds 15 of 15 points."
+        },
+        {
+            "factor": "integrity_impact",
+            "value": "unknown",
+            "source": "none",
+            "evidence": [],
+            "evidence_refs": [],
+            "basis": null,
+            "justification": null,
+            "rule_id": "EV-INTEG-NONE",
+            "method": "none",
+            "explanation": "No integrity check records.",
+            "points": null,
+            "max_points": 15,
+            "effect": "Unknown: adds nothing to the minimum, up to 15 to the maximum."
+        },
+        {
+            "factor": "availability_impact",
+            "value": "unknown",
+            "source": "none",
+            "evidence": [],
+            "evidence_refs": [],
+            "basis": null,
+            "justification": null,
+            "rule_id": "EV-AVAIL-NONE",
+            "method": "none",
+            "explanation": "No service status records.",
+            "points": null,
+            "max_points": 15,
+            "effect": "Unknown: adds nothing to the minimum, up to 15 to the maximum."
+        },
+        {
+            "factor": "process_impact",
+            "value": "unknown",
+            "source": "none",
+            "evidence": [],
+            "evidence_refs": [],
+            "basis": null,
+            "justification": null,
+            "rule_id": "EV-PROC-NONE",
+            "method": "none",
+            "explanation": "No telemetry or process event records.",
+            "points": null,
+            "max_points": 15,
+            "effect": "Unknown: adds nothing to the minimum, up to 15 to the maximum."
+        }
+    ],
+    "triggered_rules": [],
+    "observed_evidence": [
+        "Unusual commands were sent to a PLC."
+    ],
+    "hypotheses_not_scored": [
+        "The commands may represent unauthorized control activity."
+    ],
+    "mitre_context": {
+        "unverified_candidate_ids_not_scored": [
+            "T0868",
+            "T1692.001",
+            "T0843.001",
+            "T0843.002",
+            "T0843.003"
+        ],
+        "confirmed_ids_not_scored": []
+    },
+    "uncertainties": [
+        "Source of the commands",
+        "Actual command contents",
+        "Whether the commands were authorized",
+        "Whether the PLC executed the commands"
+    ],
+    "missing_information": [
+        "integrity_impact",
+        "availability_impact",
+        "process_impact"
+    ],
+    "human_review": {
+        "required": true,
+        "reasons": [
+            "Scoring rules are uncalibrated heuristics for a simulation.",
+            "Missing factors: integrity_impact, availability_impact, process_impact.",
+            "Unverified MITRE candidates need evidence-based review."
+        ],
+        "autonomous_action_permitted": false
+    },
+    "warnings": []
+}
