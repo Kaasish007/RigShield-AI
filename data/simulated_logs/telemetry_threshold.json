@@ -1,0 +1,5 @@
+{
+    "threshold": 1.000543961809107,
+    "method": "95th percentile of normal validation errors",
+    "validation_records": 10
+}

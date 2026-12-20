@@ -1,0 +1,30 @@
+# Python virtual environments
+venv/
+.venv/
+.venv311/
+env/
+
+# Python cache and bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Frontend dependencies and build outputs
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+*.local
+
+# Environment files
+.env
+.env.*
+
+# Backup copy of friend's project (kept local, excluded from repo)
+Freinds_investigation/
+
+# Temp / OS files
+*.tmp
+.DS_Store
+Thumbs.db
