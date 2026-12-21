@@ -11,12 +11,22 @@ from typing import Any
 from intelligence.rag.retriever import retrieve_knowledge
 
 
-OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL_NAME = "qwen2.5:1.5b"
+DEFAULT_OLLAMA_URL = "http://localhost:11434/api/chat"
+DEFAULT_MODEL_NAME = "qwen2.5:1.5b"
+DEFAULT_REQUEST_TIMEOUT_SECONDS = 180
+
+OLLAMA_URL = (
+    os.getenv("OLLAMA_URL", DEFAULT_OLLAMA_URL).strip()
+    or DEFAULT_OLLAMA_URL
+)
+MODEL_NAME = (
+    os.getenv("OLLAMA_MODEL", DEFAULT_MODEL_NAME).strip()
+    or DEFAULT_MODEL_NAME
+)
 OUTPUT_FILENAME = "latest_rag_analysis.json"
 MAX_RAW_OUTPUT_CHARS = 4000
 MAX_NIST_PASSAGE_CHARS = 1500
-REQUEST_TIMEOUT_SECONDS = 180
+REQUEST_TIMEOUT_SECONDS = DEFAULT_REQUEST_TIMEOUT_SECONDS
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_PATH = (
@@ -349,11 +359,62 @@ Return this JSON structure:
 """.strip()
 
 
+def _get_ollama_settings() -> tuple[str, str, int]:
+    """Read Ollama settings from environment with safe defaults."""
+
+    ollama_url = (
+        os.getenv("OLLAMA_URL", "").strip()
+        or OLLAMA_URL
+        or DEFAULT_OLLAMA_URL
+    )
+    model_name = (
+        os.getenv("OLLAMA_MODEL", "").strip()
+        or MODEL_NAME
+        or DEFAULT_MODEL_NAME
+    )
+
+    timeout_raw = os.getenv("OLLAMA_TIMEOUT_SECONDS", "").strip()
+    timeout_seconds = REQUEST_TIMEOUT_SECONDS
+
+    if timeout_raw:
+        try:
+            parsed = int(timeout_raw)
+            if parsed > 0:
+                timeout_seconds = parsed
+        except ValueError:
+            timeout_seconds = REQUEST_TIMEOUT_SECONDS
+
+    return ollama_url, model_name, timeout_seconds
+
+
+def _read_http_error_detail(exc: urllib.error.HTTPError) -> str:
+    """Safely extract a short error message from an HTTP error body."""
+
+    try:
+        raw_body = exc.read().decode("utf-8", errors="replace").strip()
+    except Exception:
+        return ""
+
+    if not raw_body:
+        return ""
+
+    try:
+        parsed = json.loads(raw_body)
+        if isinstance(parsed, dict) and isinstance(parsed.get("error"), str):
+            return parsed["error"].strip()[:300]
+    except json.JSONDecodeError:
+        pass
+
+    return raw_body[:300]
+
+
 def analyze_with_qwen(prompt: str) -> str:
     """Call Ollama once and return the model's raw response text."""
 
+    ollama_url, model_name, timeout_seconds = _get_ollama_settings()
+
     payload = {
-        "model": MODEL_NAME,
+        "model": model_name,
         "messages": [
             {
                 "role": "user",
@@ -368,7 +429,7 @@ def analyze_with_qwen(prompt: str) -> str:
     }
 
     request = urllib.request.Request(
-        OLLAMA_URL,
+        ollama_url,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
@@ -377,7 +438,7 @@ def analyze_with_qwen(prompt: str) -> str:
     try:
         with urllib.request.urlopen(
             request,
-            timeout=REQUEST_TIMEOUT_SECONDS,
+            timeout=timeout_seconds,
         ) as response:
             response_data = json.loads(
                 response.read().decode("utf-8")
@@ -386,17 +447,39 @@ def analyze_with_qwen(prompt: str) -> str:
         return response_data["message"]["content"]
 
     except urllib.error.HTTPError as exc:
+        detail = _read_http_error_detail(exc)
+        detail_suffix = f" ({detail})" if detail else ""
+
+        if exc.code == 404:
+            if "model" in detail.lower() or "not found" in detail.lower():
+                raise RuntimeError(
+                    f"Ollama model '{model_name}' is not installed "
+                    f"(HTTP 404){detail_suffix}. Point OLLAMA_MODELS to a "
+                    f"drive with free space before pulling it, or set "
+                    f"OLLAMA_MODEL to an installed model."
+                ) from exc
+
+            raise RuntimeError(
+                f"Ollama endpoint '{ollama_url}' returned HTTP 404"
+                f"{detail_suffix}. Check OLLAMA_URL (expected '/api/chat') "
+                f"and verify model '{model_name}' is installed."
+            ) from exc
+
         raise RuntimeError(
-            f"Ollama returned HTTP {exc.code}."
+            f"Ollama returned HTTP {exc.code}{detail_suffix}."
         ) from exc
 
     except urllib.error.URLError as exc:
         raise RuntimeError(
-            f"Could not connect to Ollama: {exc.reason}"
+            f"Could not connect to Ollama at '{ollama_url}': {exc.reason}. "
+            f"Ensure Ollama is running or check OLLAMA_URL."
         ) from exc
 
     except (TimeoutError, socket.timeout) as exc:
-        raise RuntimeError("Ollama request timed out.") from exc
+        raise RuntimeError(
+            f"Ollama request for model '{model_name}' timed out after "
+            f"{timeout_seconds}s."
+        ) from exc
 
     except (
         KeyError,
