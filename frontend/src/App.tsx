@@ -1,5 +1,16 @@
 import { useState, useEffect, useRef } from "react";
 import "./App.css";
+import "./pages.css";
+import { DashboardPage } from "./pages/DashboardPage";
+import { PlantMonitoringPage } from "./pages/PlantMonitoringPage";
+import { ReportsPage } from "./pages/ReportsPage";
+import { SystemControlPage } from "./pages/SystemControlPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import {
+  loadPreferences,
+  savePreferences,
+  type FrontendPreferences,
+} from "./lib/preferences";
 
 type MetricCardProps = {
   title: string;
@@ -36,7 +47,7 @@ type Telemetry = {
   timestamp: string;
 };
 
-function TelemetryPanel() {
+export function TelemetryPanel() {
   const [data, setData] = useState<Telemetry | null>(null);
   const [error, setError] = useState("");
 
@@ -119,7 +130,7 @@ function TelemetryPanel() {
   );
 }
 
-function PlantOverview() {
+export function PlantOverview() {
   const equipment = [
     { name: "Raw Material Tank", type: "TANK-01", status: "Standby" },
     { name: "Industrial Pump", type: "PUMP-01", status: "Standby" },
@@ -1865,7 +1876,7 @@ function SecurityAlerts() {
 // CURRENT SECURITY ALERTS - DASHBOARD
 // ==============================
 
-function CurrentSecurityAlerts() {
+export function CurrentSecurityAlerts() {
   const [alerts, setAlerts] = useState<SecurityAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1970,7 +1981,7 @@ function CurrentSecurityAlerts() {
 }
 
 
-function PagePlaceholder({
+export function PagePlaceholder({
   title,
   description,
 }: {
@@ -2388,7 +2399,7 @@ function InvestigationPage() {
 
 
 // Dashboard cards that show real alert counts from the backend.
-function AlertMetricCards() {
+export function AlertMetricCards() {
   const [counts, setCounts] = useState<{ total: number; open: number } | null>(
     null
   );
@@ -2450,6 +2461,14 @@ function AlertMetricCards() {
 
 function App() {
   const [activePage, setActivePage] = useState("Dashboard");
+  const [preferences, setPreferences] = useState<FrontendPreferences>(() =>
+    loadPreferences()
+  );
+
+  function updatePreferences(next: FrontendPreferences) {
+    setPreferences(next);
+    savePreferences(next);
+  }
 
   const menuItems = [
     "Dashboard",
@@ -2462,12 +2481,22 @@ function App() {
   ];
 
   return (
-    <div className="app-container">
+    <div
+      className={`app-container${
+        preferences.theme === "light" ? " rs-theme-light" : ""
+      }`}
+    >
       {/* Sidebar */}
       <aside className="sidebar">
         <div className="logo">
           <h2>
-            RigShield <span>AI</span>
+            {preferences.systemName.endsWith(" AI") ? (
+              <>
+                {preferences.systemName.slice(0, -3)} <span>AI</span>
+              </>
+            ) : (
+              preferences.systemName
+            )}
           </h2>
           <p>Industrial Cybersecurity</p>
         </div>
@@ -2500,37 +2529,15 @@ function App() {
 
         {/* Dashboard Page */}
         {activePage === "Dashboard" && (
-          <>
-            <div className="metrics-grid">
-              <MetricCard
-                title="System Status"
-                value="ONLINE"
-                description="Simulation service"
-                color="#4ade80"
-              />
-
-              <AlertMetricCards />
-
-              <MetricCard
-                title="Plant Health"
-                value="Monitoring"
-                description="Simulated plant telemetry"
-                color="#38bdf8"
-              />
-            </div>
-
-            <CurrentSecurityAlerts />
-            <TelemetryPanel />
-            <PlantOverview />
-          </>
+          <DashboardPage
+            preferences={preferences}
+            onNavigate={setActivePage}
+          />
         )}
 
         {/* Plant Monitoring Page */}
         {activePage === "Plant Monitoring" && (
-          <>
-            <TelemetryPanel />
-            <PlantOverview />
-          </>
+          <PlantMonitoringPage preferences={preferences} />
         )}
 
         {/* Security Alerts Page */}
@@ -2545,25 +2552,19 @@ function App() {
 
         {/* Reports Page */}
         {activePage === "Reports" && (
-          <PagePlaceholder
-            title="Security Reports"
-            description="View investigation summaries and cybersecurity reports."
-          />
+          <ReportsPage preferences={preferences} />
         )}
 
         {/* System Control Page */}
         {activePage === "System Control" && (
-          <PagePlaceholder
-            title="System Control"
-            description="Monitor and manage RigShield simulation services."
-          />
+          <SystemControlPage preferences={preferences} />
         )}
 
         {/* Settings Page */}
         {activePage === "Settings" && (
-          <PagePlaceholder
-            title="Platform Settings"
-            description="Configure dashboard preferences and monitoring options."
+          <SettingsPage
+            preferences={preferences}
+            onUpdatePreferences={updatePreferences}
           />
         )}
       </main>
