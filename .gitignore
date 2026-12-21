@@ -24,6 +24,9 @@ frontend/dist-ssr/
 # Backup copy of friend's project (kept local, excluded from repo)
 Freinds_investigation/
 
+# Runtime-generated incident case records
+incident_cases/
+
 # Temp / OS files
 *.tmp
 .DS_Store

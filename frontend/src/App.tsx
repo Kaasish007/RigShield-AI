@@ -354,39 +354,6 @@ function OrUnavailable({ value }: { value: string | number | null | undefined })
   return <>{value}</>;
 }
 
-// Draws any JSON value from the backend without assuming its shape.
-function ValueView({ value }: { value: unknown }) {
-  if (value === null || value === undefined || value === "") {
-    return <span className="sa-muted">Not available</span>;
-  }
-
-  if (
-    typeof value === "string" ||
-    typeof value === "number" ||
-    typeof value === "boolean"
-  ) {
-    return <span>{String(value)}</span>;
-  }
-
-  if (Array.isArray(value)) {
-    return (
-      <ul className="sa-list">
-        {value.map((item, index) => (
-          <li key={index}>
-            <ValueView value={item} />
-          </li>
-        ))}
-      </ul>
-    );
-  }
-
-  return <pre className="sa-pre">{JSON.stringify(value, null, 2)}</pre>;
-}
-
-function findKey(data: Record<string, unknown>, pattern: RegExp) {
-  return Object.keys(data).find((key) => pattern.test(key));
-}
-
 async function readErrorMessage(response: Response, fallback: string) {
   try {
     const body = await response.json();
@@ -399,6 +366,661 @@ async function readErrorMessage(response: Response, fallback: string) {
   }
 
   return fallback;
+}
+
+type RiskFactorBreakdown = {
+  factor: string;
+  value: string;
+  points: number | null;
+  max_points: number;
+  rule_id?: string;
+  explanation?: string;
+};
+
+type RiskResult = {
+  status?: string;
+  risk_score?: number | null;
+  score_range?: { minimum: number; maximum: number };
+  coverage_percent?: number;
+  severity?: {
+    category?: string;
+    qualifier?: string;
+    explanation?: string;
+  };
+  score_breakdown?: RiskFactorBreakdown[];
+  triggered_rules?: string[];
+  missing_information?: string[];
+  warnings?: string[];
+};
+
+type MitreCandidate = {
+  technique_id: string;
+  name: string;
+  url?: string | null;
+  mapping_status?: string;
+  description?: string;
+  human_review_required?: boolean;
+};
+
+type NistPassage = {
+  page: number;
+  excerpt: string;
+  citation_status?: string;
+};
+
+type RagResult = {
+  status?: string;
+  error?: string | null;
+  llm_status?: string;
+  llm_draft?: string | null;
+  nist_context?: {
+    summary?: string | null;
+    summary_status?: string;
+  };
+  citation_warning?: string;
+  retrieval_errors?: {
+    embedding?: string | null;
+    mitre?: string | null;
+    nist?: string | null;
+  };
+  technique_candidates?: MitreCandidate[];
+  confirmed_techniques?: string[];
+  nist_passages?: NistPassage[];
+  uncertainties?: string[];
+};
+
+type EvidenceGap = {
+  gap_id: string;
+  description: string;
+  priority: string;
+  source?: string;
+  sources?: string[];
+};
+
+type InvestigationStep = {
+  step_id: string;
+  related_gap?: string | null;
+  priority: string;
+  action: string;
+  purpose?: string;
+  human_approval_required?: boolean;
+};
+
+type InvestigationAgentResult = {
+  status?: string;
+  investigation_summary?: string;
+  evidence_gaps?: EvidenceGap[];
+  investigation_steps?: InvestigationStep[];
+  limitations?: string[];
+};
+
+type ResponseRecommendation = {
+  action_id: string;
+  name: string;
+  category?: string;
+  description?: string;
+  priority: string;
+  operational_impact?: string;
+  safety_considerations?: string[];
+  approval_required?: boolean;
+  autonomous_execution_permitted?: boolean;
+  matched_conditions?: string[];
+};
+
+type ResponseResult = {
+  status?: string;
+  triggered_conditions?: string[];
+  recommendation_count?: number;
+  recommendations?: ResponseRecommendation[];
+};
+
+type InvestigationFinalResult = {
+  incident_id?: string | null;
+  validation?: string;
+  risk_status?: string;
+  rag_status?: string;
+  investigation_status?: string;
+  response_status?: string;
+  case_status?: string | null;
+  case_id?: string | null;
+  risk_error?: string | null;
+  rag_error?: string | null;
+  investigation_error?: string | null;
+  response_error?: string | null;
+  case_error?: string | null;
+  risk_result?: RiskResult | null;
+  rag_result?: RagResult | null;
+  investigation_result?: InvestigationAgentResult | null;
+  response_result?: ResponseResult | null;
+  human_review_required?: boolean;
+  autonomous_action_permitted?: boolean;
+};
+
+type InvestigationRecord = {
+  investigation_id: string;
+  alert_id: string;
+  case_id?: string | null;
+  case_status?: string | null;
+  status: string;
+  created_at: string;
+  result: InvestigationFinalResult;
+};
+
+type CaseSummary = {
+  case_id: string;
+  incident_id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type PersistedCase = {
+  case_id: string;
+  incident_id: string;
+  metadata: {
+    created_at: string;
+    updated_at: string;
+    closed_at: string | null;
+    status: string;
+    source: string;
+  };
+  incident: Record<string, unknown>;
+  evidence: Record<string, unknown> | null;
+  pipeline: InvestigationFinalResult;
+  audit_history: Array<{
+    event_id: string;
+    event: string;
+    timestamp: string;
+    description: string;
+  }>;
+};
+
+function severityBadgeClass(level: string | undefined | null): string {
+  const normalized = (level ?? "").toLowerCase();
+
+  if (normalized === "critical" || normalized === "high") {
+    return "high";
+  }
+
+  if (normalized === "medium") {
+    return "medium";
+  }
+
+  if (normalized === "low") {
+    return "low";
+  }
+
+  return "neutral";
+}
+
+function statusBadgeClass(status: string | undefined | null): string {
+  const normalized = (status ?? "").toLowerCase();
+
+  if (normalized === "completed" || normalized === "success" || normalized === "created" || normalized === "existing") {
+    return "ok";
+  }
+
+  if (normalized === "partial") {
+    return "warn";
+  }
+
+  if (normalized === "failed" || normalized === "error") {
+    return "err";
+  }
+
+  return "neutral";
+}
+
+function deriveOverallStatusFromPipeline(pipeline: InvestigationFinalResult): string {
+  if (pipeline.validation && pipeline.validation !== "valid") {
+    return "FAILED";
+  }
+
+  const stages = [
+    pipeline.risk_status,
+    pipeline.rag_status,
+    pipeline.investigation_status,
+    pipeline.response_status,
+  ];
+
+  if (stages.every((s) => s === "error" || s === "failed")) {
+    return "FAILED";
+  }
+
+  if (stages.some((s) => s !== "success") || pipeline.case_status === "error") {
+    return "PARTIAL";
+  }
+
+  return "COMPLETED";
+}
+
+function getOllamaWarning(pipeline: InvestigationFinalResult): string | null {
+  const ragError = pipeline.rag_error ?? pipeline.rag_result?.error ?? "";
+  const llmStatus = pipeline.rag_result?.llm_status;
+
+  if (/ollama|qwen/i.test(ragError)) {
+    return `Ollama LLM analysis unavailable: ${ragError}. Retrieved MITRE and NIST records are still displayed when available.`;
+  }
+
+  if (llmStatus === "failed") {
+    return "Ollama LLM summary failed. Retrieved MITRE and NIST records are shown without an LLM-generated summary.";
+  }
+
+  if (llmStatus === "not_called") {
+    return "LLM summary was not called for this investigation run.";
+  }
+
+  return null;
+}
+
+function InvestigationReportView({
+  pipeline,
+  overallStatus,
+  detectorSeverity,
+  caseId,
+  caseStatus,
+  createdAt,
+}: {
+  pipeline: InvestigationFinalResult;
+  overallStatus: string;
+  detectorSeverity?: string | null;
+  caseId?: string | null;
+  caseStatus?: string | null;
+  createdAt?: string | null;
+}) {
+  const risk = pipeline.risk_result ?? null;
+  const rag = pipeline.rag_result ?? null;
+  const agent = pipeline.investigation_result ?? null;
+  const response = pipeline.response_result ?? null;
+
+  const riskSeverity = risk?.severity?.category ?? "UNAVAILABLE";
+  const mitreCandidates = rag?.technique_candidates ?? [];
+  const nistPassages = rag?.nist_passages ?? [];
+  const evidenceGaps = agent?.evidence_gaps ?? [];
+  const investigationSteps = agent?.investigation_steps ?? [];
+  const recommendations = response?.recommendations ?? [];
+  const limitations = agent?.limitations ?? [];
+  const ollamaWarning = getOllamaWarning(pipeline);
+
+  const stageErrors = [
+    { label: "Risk Engine", error: pipeline.risk_error },
+    { label: "RAG Pipeline", error: pipeline.rag_error },
+    { label: "Investigation Agent", error: pipeline.investigation_error },
+    { label: "Response Engine", error: pipeline.response_error },
+    { label: "Case Manager", error: pipeline.case_error },
+  ].filter((item): item is { label: string; error: string } => Boolean(item.error));
+
+  return (
+    <div className="inv-report">
+      {/* Header status strip */}
+      <div className="inv-status-strip">
+        <div className="inv-status-group">
+          <span className="inv-label">Investigation Status</span>
+          <span className={`inv-badge ${statusBadgeClass(overallStatus)}`}>
+            {overallStatus}
+          </span>
+        </div>
+
+        <div className="inv-status-group">
+          <span className="inv-label">Case ID</span>
+          <span className="sa-mono inv-value">
+            {caseId ?? pipeline.case_id ?? "Not created"}
+          </span>
+          {(caseStatus ?? pipeline.case_status) && (
+            <span className={`inv-badge ${statusBadgeClass(caseStatus ?? pipeline.case_status)}`}>
+              {caseStatus ?? pipeline.case_status}
+            </span>
+          )}
+        </div>
+
+        {createdAt && (
+          <div className="inv-status-group">
+            <span className="inv-label">Timestamp</span>
+            <span className="inv-muted-text">{formatTimestamp(createdAt)}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Honest safety & PARTIAL warnings */}
+      <div className="inv-safety-banner">
+        <span>
+          Human Review Required:{" "}
+          <strong>{pipeline.human_review_required === false ? "No" : "Yes"}</strong>
+        </span>
+        <span>
+          Autonomous Action Permitted:{" "}
+          <strong>{pipeline.autonomous_action_permitted ? "Yes" : "No"}</strong>
+        </span>
+      </div>
+
+      {overallStatus === "PARTIAL" && (
+        <div className="inv-warning-banner">
+          <strong>PARTIAL Result:</strong> One or more pipeline stages did not
+          complete with full success. Review stage statuses and errors below
+          before relying on this assessment.
+        </div>
+      )}
+
+      {overallStatus === "FAILED" && (
+        <div className="sa-error">
+          <strong>Investigation Failed:</strong> The workflow could not produce
+          a valid investigation result.
+        </div>
+      )}
+
+      {ollamaWarning && (
+        <div className="inv-warning-banner">{ollamaWarning}</div>
+      )}
+
+      {/* Stage status pills */}
+      <div className="inv-stage-grid">
+        {[
+          { label: "Risk Engine", status: pipeline.risk_status },
+          { label: "RAG Pipeline", status: pipeline.rag_status },
+          { label: "Investigation Agent", status: pipeline.investigation_status },
+          { label: "Response Engine", status: pipeline.response_status },
+          { label: "Case Manager", status: pipeline.case_status ?? caseStatus },
+        ].map((stage) => (
+          <div className="inv-stage-card" key={stage.label}>
+            <span className="inv-label">{stage.label}</span>
+            <span className={`inv-badge ${statusBadgeClass(stage.status)}`}>
+              {stage.status ?? "not_run"}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* Detector Severity vs Risk Engine Severity (kept strictly separate) */}
+      <div className="inv-section">
+        <h3>Risk Assessment &amp; Severity Comparison</h3>
+        <div className="inv-severity-compare">
+          <div className="evidence-card">
+            <p>Detector Alert Severity</p>
+            <div className="inv-severity-row">
+              {detectorSeverity ? (
+                <span className={`severity-badge ${severityBadgeClass(detectorSeverity)}`}>
+                  {detectorSeverity}
+                </span>
+              ) : (
+                <span className="sa-muted">Not included in case view</span>
+              )}
+            </div>
+            <span className="inv-subnote">
+              Assigned by the detection rule / alert manager
+            </span>
+          </div>
+
+          <div className="evidence-card">
+            <p>Risk Engine Severity</p>
+            <div className="inv-severity-row">
+              <span className={`severity-badge ${severityBadgeClass(riskSeverity)}`}>
+                {riskSeverity}
+              </span>
+              {risk?.severity?.qualifier && (
+                <span className="inv-subnote">
+                  ({risk.severity.qualifier.replaceAll("_", " ")})
+                </span>
+              )}
+            </div>
+            <span className="inv-subnote">
+              Computed deterministically from verified evidence
+            </span>
+          </div>
+
+          <div className="evidence-card">
+            <p>Risk Score &amp; Coverage</p>
+            <h4>
+              {risk?.risk_score !== null && risk?.risk_score !== undefined
+                ? `${risk.risk_score} / 100`
+                : "Undetermined"}
+            </h4>
+            <span className="inv-subnote">
+              Coverage: {risk?.coverage_percent ?? 0}%
+              {risk?.score_range
+                ? ` · Range: ${risk.score_range.minimum}–${risk.score_range.maximum}`
+                : ""}
+            </span>
+          </div>
+        </div>
+
+        {risk?.severity?.explanation && (
+          <p className="inv-explanation">{risk.severity.explanation}</p>
+        )}
+
+        {risk?.score_breakdown && risk.score_breakdown.length > 0 && (
+          <div className="inv-table-wrap">
+            <table className="sa-table">
+              <thead>
+                <tr>
+                  <th>Factor</th>
+                  <th>Value</th>
+                  <th>Points</th>
+                  <th>Rule</th>
+                </tr>
+              </thead>
+              <tbody>
+                {risk.score_breakdown.map((item) => (
+                  <tr key={item.factor}>
+                    <td className="sa-capitalize">{item.factor.replaceAll("_", " ")}</td>
+                    <td>{item.value}</td>
+                    <td>
+                      {item.points === null ? "—" : item.points} / {item.max_points}
+                    </td>
+                    <td className="sa-mono">{item.rule_id ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Investigation Summary & Evidence Gaps */}
+      <div className="inv-section">
+        <h3>Investigation Summary &amp; Evidence Gaps</h3>
+        <p className="inv-explanation">
+          {agent?.investigation_summary ?? "No investigation summary returned."}
+        </p>
+
+        {evidenceGaps.length === 0 ? (
+          <p className="sa-muted">No evidence gaps reported.</p>
+        ) : (
+          <div className="inv-card-list">
+            {evidenceGaps.map((gap) => (
+              <div className="inv-item-card" key={gap.gap_id}>
+                <div className="inv-item-top">
+                  <span className="sa-mono inv-item-id">{gap.gap_id}</span>
+                  <span className={`severity-badge ${severityBadgeClass(gap.priority)}`}>
+                    {gap.priority.toUpperCase()}
+                  </span>
+                </div>
+                <p>{gap.description}</p>
+                {(gap.sources?.length || gap.source) && (
+                  <span className="inv-subnote">
+                    Source: {(gap.sources ?? [gap.source]).filter(Boolean).join(", ")}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Investigation Steps */}
+      <div className="inv-section">
+        <h3>Recommended Investigation Steps</h3>
+        {investigationSteps.length === 0 ? (
+          <p className="sa-muted">No investigation steps returned.</p>
+        ) : (
+          <div className="inv-card-list">
+            {investigationSteps.map((step) => (
+              <div className="inv-item-card" key={step.step_id}>
+                <div className="inv-item-top">
+                  <span className="sa-mono inv-item-id">{step.step_id}</span>
+                  <div className="inv-chip-row">
+                    {step.human_approval_required && (
+                      <span className="inv-badge neutral">Approval required</span>
+                    )}
+                    <span className={`severity-badge ${severityBadgeClass(step.priority)}`}>
+                      {step.priority.toUpperCase()}
+                    </span>
+                  </div>
+                </div>
+                <p>{step.action}</p>
+                {step.purpose && <span className="inv-subnote">{step.purpose}</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* MITRE ATT&CK for ICS candidates */}
+      <div className="inv-section">
+        <h3>MITRE ATT&amp;CK for ICS Candidates</h3>
+        <p className="inv-subnote inv-mb">
+          Unverified candidates retrieved from the knowledge base — human review
+          required before confirming any technique mapping.
+        </p>
+
+        {mitreCandidates.length === 0 ? (
+          <p className="sa-muted">No MITRE technique candidates were retrieved.</p>
+        ) : (
+          <div className="inv-card-list">
+            {mitreCandidates.map((tech) => (
+              <div className="inv-item-card" key={tech.technique_id}>
+                <div className="inv-item-top">
+                  <strong>
+                    <span className="sa-mono">{tech.technique_id}</span> — {tech.name}
+                  </strong>
+                  <span className="inv-badge neutral">
+                    {(tech.mapping_status ?? "unverified_candidate").replaceAll("_", " ")}
+                  </span>
+                </div>
+                {tech.description && (
+                  <p className="inv-clamp">{tech.description}</p>
+                )}
+                {tech.url && (
+                  <a
+                    className="inv-link"
+                    href={tech.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    MITRE Reference ↗
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* NIST SP 800-82 Context */}
+      <div className="inv-section">
+        <h3>NIST SP 800-82 Context</h3>
+        {rag?.nist_context?.summary ? (
+          <div className="inv-item-card inv-mb">
+            <div className="inv-item-top">
+              <strong>LLM Context Summary</strong>
+              <span className="inv-badge neutral">
+                {rag.nist_context.summary_status ?? "llm_unverified"}
+              </span>
+            </div>
+            <p>{rag.nist_context.summary}</p>
+          </div>
+        ) : (
+          <p className="sa-muted inv-mb">
+            LLM-generated NIST summary unavailable (LLM status:{" "}
+            {rag?.llm_status ?? "unavailable"}).
+          </p>
+        )}
+
+        {nistPassages.length === 0 ? (
+          <p className="sa-muted">No NIST passages were retrieved.</p>
+        ) : (
+          <div className="inv-card-list">
+            {nistPassages.map((passage, index) => (
+              <div className="inv-item-card" key={`${passage.page}-${index}`}>
+                <div className="inv-item-top">
+                  <strong>Page {passage.page}</strong>
+                  <span className="inv-badge neutral">Retrieved context</span>
+                </div>
+                <p className="inv-clamp">{passage.excerpt}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        {rag?.citation_warning && (
+          <p className="inv-subnote inv-mt">{rag.citation_warning}</p>
+        )}
+      </div>
+
+      {/* Response Recommendations */}
+      <div className="inv-section">
+        <h3>Advisory Response Recommendations</h3>
+        {recommendations.length === 0 ? (
+          <p className="sa-muted">No response recommendations returned.</p>
+        ) : (
+          <div className="inv-card-list">
+            {recommendations.map((action) => (
+              <div className="inv-item-card" key={action.action_id}>
+                <div className="inv-item-top">
+                  <strong>
+                    <span className="sa-mono">{action.action_id}</span> — {action.name}
+                  </strong>
+                  <div className="inv-chip-row">
+                    {action.approval_required && (
+                      <span className="inv-badge warn">Approval required</span>
+                    )}
+                    <span className={`severity-badge ${severityBadgeClass(action.priority)}`}>
+                      {action.priority}
+                    </span>
+                  </div>
+                </div>
+                {action.description && <p>{action.description}</p>}
+                <div className="inv-meta-row">
+                  {action.category && (
+                    <span>Category: {action.category.replaceAll("_", " ")}</span>
+                  )}
+                  {action.operational_impact && (
+                    <span>Impact: {action.operational_impact}</span>
+                  )}
+                  {action.matched_conditions && action.matched_conditions.length > 0 && (
+                    <span>
+                      Matched: {action.matched_conditions.join(", ")}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Errors & Limitations */}
+      {(stageErrors.length > 0 || limitations.length > 0) && (
+        <div className="inv-section">
+          <h3>Warnings, Errors &amp; Limitations</h3>
+          {stageErrors.length > 0 && (
+            <ul className="inv-list inv-error-list">
+              {stageErrors.map((item) => (
+                <li key={item.label}>
+                  <strong>{item.label}:</strong> {item.error}
+                </li>
+              ))}
+            </ul>
+          )}
+          {limitations.length > 0 && (
+            <ul className="inv-list">
+              {limitations.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function AlertDetailPanel({
@@ -415,10 +1037,9 @@ function AlertDetailPanel({
   const [error, setError] = useState("");
 
   const [investigating, setInvestigating] = useState(false);
-  const [investigation, setInvestigation] = useState<Record<
-    string,
-    unknown
-  > | null>(null);
+  const [investigation, setInvestigation] = useState<InvestigationRecord | null>(
+    null
+  );
   const [investigationError, setInvestigationError] = useState("");
 
   const panelRef = useRef<HTMLElement>(null);
@@ -508,35 +1129,22 @@ function AlertDetailPanel({
         );
       }
 
-      let result: unknown = await response.json();
-
-      if (typeof result !== "object" || result === null) {
-        result = { result };
-      }
-
-      let record = result as Record<string, unknown>;
+      let record = (await response.json()) as InvestigationRecord;
 
       // If the backend gave us an investigation id, load the stored result.
-      const investigationId =
-        typeof record.investigation_id === "string"
-          ? record.investigation_id
-          : typeof record.id === "string"
-          ? record.id
-          : null;
-
-      if (investigationId) {
+      if (record && typeof record.investigation_id === "string") {
         try {
           const stored = await fetch(
             `http://127.0.0.1:8000/api/investigations/${encodeURIComponent(
-              investigationId
+              record.investigation_id
             )}`
           );
 
           if (stored.ok) {
-            const storedResult = await stored.json();
+            const storedResult = (await stored.json()) as InvestigationRecord;
 
-            if (storedResult && typeof storedResult === "object") {
-              record = storedResult as Record<string, unknown>;
+            if (storedResult && storedResult.result) {
+              record = storedResult;
             }
           }
         } catch {
@@ -562,19 +1170,11 @@ function AlertDetailPanel({
 
   // Use the full record when we have it, otherwise the row from the table.
   const alert = detail ?? listCopy;
-
-  const mitreKey = investigation
-    ? findKey(investigation, /mitre|attack|technique|tactic/i)
-    : undefined;
-  const actionsKey = investigation
-    ? findKey(investigation, /recommend/i)
-    : undefined;
-
-  const otherInvestigationKeys = investigation
-    ? Object.keys(investigation).filter(
-        (key) => key !== mitreKey && key !== actionsKey
-      )
-    : [];
+  const pipeline = investigation?.result ?? null;
+  const mitreCandidates = pipeline?.rag_result?.technique_candidates ?? [];
+  const recommendations = pipeline?.response_result?.recommendations ?? [];
+  const riskSeverity = pipeline?.risk_result?.severity?.category;
+  const ollamaWarning = pipeline ? getOllamaWarning(pipeline) : null;
 
   return (
     <aside className="sa-details" ref={panelRef}>
@@ -687,14 +1287,20 @@ function AlertDetailPanel({
 
       <div className="sa-block">
         <h4>MITRE ATT&amp;CK for ICS</h4>
-        {mitreKey && investigation ? (
-          <ValueView value={investigation[mitreKey]} />
+        {mitreCandidates.length > 0 ? (
+          <ul className="sa-list">
+            {mitreCandidates.map((tech) => (
+              <li key={tech.technique_id}>
+                <span className="sa-mono">{tech.technique_id}</span> — {tech.name}{" "}
+                <span className="sa-muted">(unverified candidate)</span>
+              </li>
+            ))}
+          </ul>
         ) : (
           <p className="sa-muted">
-            Not available. Alert records do not include a MITRE mapping
             {investigation
-              ? ", and the investigation result did not contain one."
-              : ". Run an investigation to check whether one is produced."}
+              ? "No MITRE technique candidates were returned by the RAG pipeline."
+              : "Run an investigation to retrieve unverified MITRE candidates from the knowledge base."}
           </p>
         )}
       </div>
@@ -709,14 +1315,23 @@ function AlertDetailPanel({
 
       <div className="sa-block">
         <h4>Recommended Actions</h4>
-        {actionsKey && investigation ? (
-          <ValueView value={investigation[actionsKey]} />
+        {recommendations.length > 0 ? (
+          <ul className="sa-list">
+            {recommendations.map((action) => (
+              <li key={action.action_id}>
+                <span className="sa-mono">{action.action_id}</span> [{action.priority}]{" "}
+                {action.name}
+                {action.approval_required && (
+                  <span className="sa-muted"> (approval required)</span>
+                )}
+              </li>
+            ))}
+          </ul>
         ) : (
           <p className="sa-muted">
-            Not available. Alert records do not include recommended actions
             {investigation
-              ? ", and the investigation result did not contain any."
-              : ". Run an investigation to check whether any are produced."}
+              ? "No response recommendations were returned."
+              : "Run an investigation to generate advisory response recommendations."}
           </p>
         )}
       </div>
@@ -725,24 +1340,60 @@ function AlertDetailPanel({
         <p className="sa-error">{investigationError}</p>
       )}
 
-      {investigation && (
+      {investigation && pipeline && (
         <div className="sa-block">
           <h4>Investigation Result</h4>
 
-          {otherInvestigationKeys.length === 0 ? (
-            <p className="sa-muted">The investigation returned no fields.</p>
-          ) : (
-            <dl className="sa-investigation">
-              {otherInvestigationKeys.map((key) => (
-                <div key={key}>
-                  <dt>{key.replaceAll("_", " ")}</dt>
-                  <dd>
-                    <ValueView value={investigation[key]} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
+          <div className="sa-inv-meta">
+            <span className={`inv-badge ${statusBadgeClass(investigation.status)}`}>
+              {investigation.status}
+            </span>
+            {investigation.case_id && (
+              <span className="sa-mono inv-subnote">{investigation.case_id}</span>
+            )}
+          </div>
+
+          {ollamaWarning && (
+            <div className="inv-warning-banner inv-mt">{ollamaWarning}</div>
           )}
+
+          <dl className="sa-investigation inv-mt">
+            <div>
+              <dt>Detector vs Risk Engine Severity</dt>
+              <dd>
+                Detector: <strong>{alert.severity}</strong> · Risk Engine:{" "}
+                <strong>{riskSeverity ?? "UNAVAILABLE"}</strong>
+              </dd>
+            </div>
+            <div>
+              <dt>Risk Score / Coverage</dt>
+              <dd>
+                {pipeline.risk_result?.risk_score !== null &&
+                pipeline.risk_result?.risk_score !== undefined
+                  ? `${pipeline.risk_result.risk_score}/100`
+                  : "Undetermined"}{" "}
+                ({pipeline.risk_result?.coverage_percent ?? 0}% coverage)
+              </dd>
+            </div>
+            <div>
+              <dt>Summary</dt>
+              <dd>
+                {pipeline.investigation_result?.investigation_summary ??
+                  "No summary returned."}
+              </dd>
+            </div>
+            <div>
+              <dt>Evidence Gaps / Steps</dt>
+              <dd>
+                {pipeline.investigation_result?.evidence_gaps?.length ?? 0} gaps ·{" "}
+                {pipeline.investigation_result?.investigation_steps?.length ?? 0} steps
+              </dd>
+            </div>
+            <div>
+              <dt>Case Status</dt>
+              <dd>{investigation.case_status ?? pipeline.case_status ?? "not_run"}</dd>
+            </div>
+          </dl>
         </div>
       )}
 
@@ -1350,6 +2001,34 @@ function InvestigationPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [investigating, setInvestigating] = useState(false);
+  const [investigationError, setInvestigationError] = useState("");
+  const [activeInvestigation, setActiveInvestigation] =
+    useState<InvestigationRecord | null>(null);
+
+  const [cases, setCases] = useState<CaseSummary[]>([]);
+  const [casesError, setCasesError] = useState("");
+  const [selectedCase, setSelectedCase] = useState<PersistedCase | null>(null);
+  const [loadingCase, setLoadingCase] = useState(false);
+
+  const fetchCases = async () => {
+    try {
+      const response = await fetch("http://127.0.0.1:8000/api/cases");
+
+      if (!response.ok) {
+        throw new Error("Failed to load saved cases");
+      }
+
+      const result: { total_cases: number; cases: CaseSummary[] } =
+        await response.json();
+
+      setCases(result.cases ?? []);
+      setCasesError("");
+    } catch {
+      setCasesError("Unable to load persisted investigation cases.");
+    }
+  };
+
   useEffect(() => {
     async function fetchAlerts() {
       try {
@@ -1361,12 +2040,13 @@ function InvestigationPage() {
           throw new Error("Failed to fetch alerts");
         }
 
-        const result = await response.json();
+        const result: { total_alerts: number; alerts: SecurityAlert[] } =
+          await response.json();
 
         setAlerts(result.alerts);
 
         if (result.alerts.length > 0) {
-          setSelectedId(result.alerts[0].alert_id);
+          setSelectedId(result.alerts[result.alerts.length - 1].alert_id);
         }
       } catch {
         setError("Unable to load alerts for investigation.");
@@ -1376,19 +2056,114 @@ function InvestigationPage() {
     }
 
     fetchAlerts();
+    fetchCases();
   }, []);
 
   const selectedAlert = alerts.find(
     (alert) => alert.alert_id === selectedId
   );
 
+  async function runInvestigation() {
+    if (!selectedId) {
+      return;
+    }
+
+    setInvestigating(true);
+    setInvestigationError("");
+    setSelectedCase(null);
+
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/investigate/${encodeURIComponent(selectedId)}`,
+        { method: "POST" }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          await readErrorMessage(response, "Investigation failed.")
+        );
+      }
+
+      let record = (await response.json()) as InvestigationRecord;
+
+      if (record && typeof record.investigation_id === "string") {
+        try {
+          const stored = await fetch(
+            `http://127.0.0.1:8000/api/investigations/${encodeURIComponent(
+              record.investigation_id
+            )}`
+          );
+
+          if (stored.ok) {
+            const storedRecord = (await stored.json()) as InvestigationRecord;
+
+            if (storedRecord && storedRecord.result) {
+              record = storedRecord;
+            }
+          }
+        } catch {
+          // Keep the POST response if follow-up GET fails.
+        }
+      }
+
+      setActiveInvestigation(record);
+      fetchCases();
+    } catch (err) {
+      setInvestigationError(
+        err instanceof Error ? err.message : "Investigation failed."
+      );
+    } finally {
+      setInvestigating(false);
+    }
+  }
+
+  async function openCase(caseId: string) {
+    setLoadingCase(true);
+    setInvestigationError("");
+
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/cases/${encodeURIComponent(caseId)}`
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          await readErrorMessage(response, "Could not load case details.")
+        );
+      }
+
+      const data = (await response.json()) as PersistedCase;
+      setSelectedCase(data);
+      setActiveInvestigation(null);
+
+      if (alerts.some((a) => a.alert_id === data.incident_id)) {
+        setSelectedId(data.incident_id);
+      }
+    } catch (err) {
+      setInvestigationError(
+        err instanceof Error ? err.message : "Could not load case details."
+      );
+    } finally {
+      setLoadingCase(false);
+    }
+  }
+
+  const matchedCaseAlert = selectedCase
+    ? alerts.find((a) => a.alert_id === selectedCase.incident_id)
+    : undefined;
+
   return (
     <section className="investigation-page">
       <div className="section-header">
         <div>
           <h2>Incident Investigation</h2>
-          <p>Select a security alert to examine its evidence.</p>
+          <p>
+            Select a real security or telemetry alert to run the LangGraph
+            investigation workflow (Risk, RAG, Investigation Agent, Response
+            Rule Engine, and Case Manager).
+          </p>
         </div>
+        <span className="simulation-badge">HUMAN REVIEW REQUIRED</span>
       </div>
 
       {loading && <p>Loading alerts...</p>}
@@ -1402,47 +2177,74 @@ function InvestigationPage() {
       {!loading && !error && alerts.length > 0 && (
         <>
           <div className="investigation-selector">
-            <label htmlFor="alert-select">
-              Select Security Alert
-            </label>
+            <label htmlFor="alert-select">Select Security Alert</label>
 
-            <select
-              id="alert-select"
-              value={selectedId}
-              onChange={(event) =>
-                setSelectedId(event.target.value)
-              }
-            >
-              {alerts.map((alert) => (
-                <option
-                  key={alert.alert_id}
-                  value={alert.alert_id}
-                >
-                  {alert.event_type} | {alert.severity} |{" "}
-                  {alert.source_ip ?? alert.device_id ?? "no source"}
-                </option>
-              ))}
-            </select>
+            <div className="inv-controls">
+              <select
+                id="alert-select"
+                value={selectedId}
+                onChange={(event) => {
+                  setSelectedId(event.target.value);
+                  setInvestigationError("");
+                }}
+              >
+                {alerts.map((alert) => (
+                  <option key={alert.alert_id} value={alert.alert_id}>
+                    {alert.event_type} | {alert.severity} |{" "}
+                    {alert.detection_source ?? "LEGACY"} |{" "}
+                    {alert.device_id ?? alert.source_ip ?? "no source"} |{" "}
+                    {alert.alert_id.slice(0, 8)}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                className="sa-button primary inv-run-btn"
+                onClick={runInvestigation}
+                disabled={investigating || !selectedId}
+              >
+                {investigating ? "Investigating..." : "Run Investigation"}
+              </button>
+            </div>
           </div>
 
           {selectedAlert && (
             <div className="investigation-details">
-              <h3>Alert Evidence</h3>
+              <h3>Selected Alert Evidence</h3>
 
               <div className="investigation-grid">
                 <div className="evidence-card">
                   <p>Event Type</p>
-                  <h4>{selectedAlert.event_type}</h4>
+                  <h4 className="sa-capitalize">
+                    {selectedAlert.event_type.replaceAll("_", " ")}
+                  </h4>
                 </div>
 
                 <div className="evidence-card">
-                  <p>Severity</p>
-                  <h4>{selectedAlert.severity}</h4>
+                  <p>Detector Severity</p>
+                  <h4>
+                    <span
+                      className={`severity-badge ${severityBadgeClass(
+                        selectedAlert.severity
+                      )}`}
+                    >
+                      {selectedAlert.severity}
+                    </span>
+                  </h4>
                 </div>
 
                 <div className="evidence-card">
-                  <p>Source IP</p>
-                  <h4>{selectedAlert.source_ip ?? "Not available"}</h4>
+                  <p>Detection Source</p>
+                  <h4>{selectedAlert.detection_source ?? "Not recorded"}</h4>
+                </div>
+
+                <div className="evidence-card">
+                  <p>Asset / Source IP</p>
+                  <h4>
+                    {selectedAlert.device_id ??
+                      selectedAlert.source_ip ??
+                      "Not available"}
+                  </h4>
                 </div>
 
                 <div className="evidence-card">
@@ -1451,13 +2253,8 @@ function InvestigationPage() {
                 </div>
 
                 <div className="evidence-card">
-                  <p>Alert Status</p>
-                  <h4>{selectedAlert.status}</h4>
-                </div>
-
-                <div className="evidence-card">
-                  <p>Event ID</p>
-                  <h4>{selectedAlert.event_id}</h4>
+                  <p>Alert Timestamp</p>
+                  <h4>{formatTimestamp(selectedAlert.timestamp)}</h4>
                 </div>
               </div>
 
@@ -1465,19 +2262,124 @@ function InvestigationPage() {
                 <h3>Detection Description</h3>
                 <p>{selectedAlert.description}</p>
               </div>
-
-              <div className="evidence-description">
-                <h3>Event Timestamp</h3>
-                <p>{selectedAlert.timestamp}</p>
-              </div>
-
-              <div className="telemetry-notice">
-                <span className="notice-dot"></span>
-                Investigation workflow integration pending.
-                This view displays alert evidence only.
-              </div>
             </div>
           )}
+
+          {investigationError && (
+            <p className="sa-error inv-mt">{investigationError}</p>
+          )}
+
+          {investigating && (
+            <div className="telemetry-notice">
+              <span className="notice-dot"></span>
+              Running LangGraph investigation (Risk Engine, ChromaDB RAG
+              retrieval, Investigation Agent, Response Rule Engine, and Case
+              Manager)...
+            </div>
+          )}
+
+          {loadingCase && (
+            <div className="telemetry-notice">
+              <span className="notice-dot"></span>
+              Loading persisted case record...
+            </div>
+          )}
+
+          {activeInvestigation && !investigating && (
+            <div className="investigation-details">
+              <h3>Investigation Output</h3>
+              <InvestigationReportView
+                pipeline={activeInvestigation.result}
+                overallStatus={activeInvestigation.status}
+                detectorSeverity={selectedAlert?.severity ?? null}
+                caseId={activeInvestigation.case_id}
+                caseStatus={activeInvestigation.case_status}
+                createdAt={activeInvestigation.created_at}
+              />
+            </div>
+          )}
+
+          {selectedCase && !loadingCase && !investigating && (
+            <div className="investigation-details">
+              <h3>Persisted Case Record</h3>
+              <InvestigationReportView
+                pipeline={selectedCase.pipeline}
+                overallStatus={deriveOverallStatusFromPipeline(
+                  selectedCase.pipeline
+                )}
+                detectorSeverity={matchedCaseAlert?.severity ?? null}
+                caseId={selectedCase.case_id}
+                caseStatus={selectedCase.metadata.status}
+                createdAt={selectedCase.metadata.created_at}
+              />
+            </div>
+          )}
+
+          {/* Persisted Cases List */}
+          <div className="investigation-details">
+            <div className="section-header inv-cases-header">
+              <div>
+                <h3>Persisted Investigation Cases</h3>
+                <p>Saved by Case Manager in incident_cases/</p>
+              </div>
+              <button className="sa-button" onClick={fetchCases}>
+                Refresh Cases
+              </button>
+            </div>
+
+            {casesError && <p className="sa-error">{casesError}</p>}
+
+            {!casesError && cases.length === 0 && (
+              <p className="sa-muted">
+                No persisted cases yet. Run an investigation above to create one.
+              </p>
+            )}
+
+            {cases.length > 0 && (
+              <div className="inv-table-wrap">
+                <table className="sa-table">
+                  <thead>
+                    <tr>
+                      <th>Case ID</th>
+                      <th>Alert / Incident ID</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cases.map((item) => (
+                      <tr
+                        key={item.case_id}
+                        className={
+                          selectedCase?.case_id === item.case_id
+                            ? "selected"
+                            : ""
+                        }
+                      >
+                        <td className="sa-mono">{item.case_id}</td>
+                        <td className="sa-mono">{item.incident_id.slice(0, 8)}</td>
+                        <td>
+                          <span className="sa-status">{item.status}</span>
+                        </td>
+                        <td className="sa-nowrap">
+                          {formatTimestamp(item.created_at)}
+                        </td>
+                        <td>
+                          <button
+                            className="sa-link-button"
+                            onClick={() => openCase(item.case_id)}
+                          >
+                            View Case
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </>
       )}
     </section>

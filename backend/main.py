@@ -24,7 +24,9 @@ from backend.services.alert_service import (
 
 from backend.services.investigation_services import (
     create_investigation,
-    get_investigation
+    get_investigation,
+    list_cases,
+    get_case
 )
 app = FastAPI(
     title="RigShield AI",
@@ -36,7 +38,10 @@ app = FastAPI(
 # Allow React frontend to communicate with FastAPI
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"]
@@ -168,6 +173,41 @@ def get_investigation_result(investigation_id: str):
         )
 
     return result
+
+
+# List persisted investigation cases
+@app.get("/api/cases")
+def get_all_cases(status: str = "ALL"):
+
+    try:
+        cases = list_cases(status=status)
+        return {
+            "total_cases": len(cases),
+            "cases": cases
+        }
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Get a persisted investigation case by Case ID
+@app.get("/api/cases/{case_id}")
+def get_case_details(case_id: str):
+
+    try:
+        return get_case(case_id)
+
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 @app.get("/api/telemetry/latest")
 def get_latest_telemetry():
 
