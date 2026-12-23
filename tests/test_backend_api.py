@@ -118,6 +118,20 @@ class BackendApiIntegrationTests(unittest.TestCase):
         self.assertEqual(incident["incident_id"], tel_alert["alert_id"])
         self.assertTrue(any("not yet been established" in u for u in incident["unknowns"]))
 
+    def test_abnormal_process_reading_remains_in_telemetry_pipeline_only(self):
+        from detection.run_detection import SUPPORTED_EVENTS
+
+        self.assertNotIn("abnormal_process_reading", SUPPORTED_EVENTS)
+        self.assertEqual(
+            SUPPORTED_EVENTS,
+            {
+                "normal_modbus_read",
+                "unauthorized_device_connection",
+                "suspicious_modbus_write",
+                "unusual_communication_frequency",
+            },
+        )
+
     def test_duplicate_alert_investigation_is_prevented(self):
         fake_alert = {
             "alert_id": "ALERT-DUP-TEST-001",
