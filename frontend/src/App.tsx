@@ -2316,9 +2316,8 @@ function InvestigationPage() {
 
       {!loading && !error && alerts.length === 0 && (
         <p className="sa-muted" style={{ marginBottom: "1rem" }}>
-          No live detection alerts available (detection engine is not present in
-          this repository). Use Manual Simulated Incident Submission below or
-          inspect persisted cases.
+          No detection alerts recorded yet. Start the simulation in System
+          Control or use Manual Simulated Incident Submission below.
         </p>
       )}
 

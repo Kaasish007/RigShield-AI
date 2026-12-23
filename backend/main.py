@@ -14,17 +14,42 @@ Safety & Integrity:
 
 from __future__ import annotations
 
+import json
 import logging
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from backend.services.alert_service import (
+    get_alert_by_id,
+    get_all_alerts,
+    get_new_alerts,
+)
+from backend.services.detection_service import (
+    detection_status,
+    start_detection,
+    stop_detection,
+)
+from backend.services.investigation_services import (
+    create_investigation,
+    get_investigation,
+)
+from backend.services.simulation_service import (
+    SIMULATION_PROCESSES,
+    simulation_status,
+    start_simulation,
+    stop_simulation,
+)
 from intelligence.case_management.case_manager import CaseManager
 from intelligence.orchestration.graph import build_graph
 
 logger = logging.getLogger("rigshield.backend")
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+TELEMETRY_FILE = BASE_DIR / "data" / "simulated_logs" / "process_telemetry.jsonl"
 
 app = FastAPI(
     title="RigShield AI Backend",
@@ -105,54 +130,129 @@ def health() -> dict[str, Any]:
     return {
         "message": "RigShield AI Backend Online",
         "status": "ok",
-        "simulator_available": False,
-        "detection_available": False,
+        "simulator_available": True,
+        "detection_available": True,
     }
 
 
 @app.get("/api/system/status")
 def get_system_status() -> dict[str, Any]:
+    raw_sim = simulation_status()
+    sim_map = {
+        name: raw_sim.get(name, "stopped")
+        for name in SIMULATION_PROCESSES
+    }
+    det = detection_status()
     return {
-        "simulation": {
-            "plc_server": "unavailable",
-            "sensor_publisher": "unavailable",
-            "scada_client": "unavailable",
-            "attack_simulator": "unavailable",
-        },
-        "detection": {
-            "status": "unavailable",
-        },
-        "available": False,
-        "message": SIMULATOR_UNAVAILABLE_MSG,
+        "simulation": sim_map,
+        "detection": det,
+        "available": True,
     }
 
 
 @app.post("/api/system/start")
 def start_system() -> dict[str, Any]:
-    raise HTTPException(status_code=503, detail=SIMULATOR_UNAVAILABLE_MSG)
+    simulation_result = start_simulation()
+    if simulation_result.get("status") == "failed":
+        raise HTTPException(status_code=500, detail=simulation_result)
+
+    try:
+        detection_result = start_detection()
+    except Exception as exc:
+        stop_simulation()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Detection startup failed: {exc}",
+        ) from exc
+
+    return {
+        "message": "RigShield AI simulation and detection system started",
+        "simulation": simulation_result,
+        "detection": detection_result,
+    }
 
 
 @app.post("/api/system/stop")
 def stop_system() -> dict[str, Any]:
-    raise HTTPException(status_code=503, detail=SIMULATOR_UNAVAILABLE_MSG)
+    simulation_result = stop_simulation()
+    detection_result = stop_detection()
+    return {
+        "message": "RigShield AI simulation and detection system stopped",
+        "simulation": simulation_result,
+        "detection": detection_result,
+    }
 
 
 @app.get("/api/telemetry/latest")
 def get_latest_telemetry() -> dict[str, Any]:
-    raise HTTPException(
-        status_code=503,
-        detail="Live telemetry is unavailable because the plant simulator is not present in this repository.",
-    )
+    if not TELEMETRY_FILE.exists():
+        raise HTTPException(status_code=404, detail="Telemetry file not found")
+
+    try:
+        lines = TELEMETRY_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to read telemetry: {exc}") from exc
+
+    for raw_line in reversed(lines):
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            return json.loads(line)
+        except json.JSONDecodeError:
+            continue
+
+    raise HTTPException(status_code=404, detail="No telemetry data available")
 
 
 @app.get("/api/alerts/history")
 def get_alert_history() -> dict[str, Any]:
+    alerts = get_all_alerts()
     return {
-        "total_alerts": 0,
-        "alerts": [],
-        "available": False,
-        "message": "Detection engine is not present in this repository; no live detection alerts.",
+        "total_alerts": len(alerts),
+        "alerts": alerts,
+        "available": True,
     }
+
+
+@app.get("/api/alerts/new")
+def get_new_alert_batch() -> dict[str, Any]:
+    alerts = get_new_alerts()
+    return {
+        "new_alerts": len(alerts),
+        "alerts": alerts,
+    }
+
+
+@app.get("/api/alerts/{alert_id}")
+def get_alert_details(alert_id: str) -> dict[str, Any]:
+    alert = get_alert_by_id(alert_id)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return alert
+
+
+@app.post("/api/investigate/{alert_id}")
+def investigate_alert(alert_id: str) -> dict[str, Any]:
+    """Convert a detected alert into an incident and run the LangGraph workflow."""
+    try:
+        return create_investigation(alert_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Alert investigation failed for %s", alert_id)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Investigation failed: {type(exc).__name__}: {exc}",
+        ) from exc
+
+
+@app.get("/api/investigations/{investigation_id}")
+def get_investigation_result(investigation_id: str) -> dict[str, Any]:
+    result = get_investigation(investigation_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Investigation not found")
+    return result
 
 
 # ============================================================

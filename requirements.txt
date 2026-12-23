@@ -17,4 +17,8 @@ sentence-transformers==6.3.0
 torch==2.6.0
 ollama==0.6.5
 numpy==2.5.5
-scikit-learn==1.10.0
+scikit-learn==1.9.1
+pandas==3.1.2
+
+# OT / ICS Simulator
+pymodbus==3.11.4
