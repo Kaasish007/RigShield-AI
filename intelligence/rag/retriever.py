@@ -1,11 +1,103 @@
 
+from functools import lru_cache
+from pathlib import Path
+
+import chromadb
+from sentence_transformers import SentenceTransformer
+
+
+# ---------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+CHROMA_PATH = (
+    PROJECT_ROOT
+    / "knowledge_base"
+    / "chroma_db"
+)
+
+EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
+
+MITRE_COLLECTION_NAME = "mitre_ics_techniques"
+NIST_COLLECTION_NAME = "nist_ot_security"
+
+
+# ---------------------------------------------------------
+# Resource initialization
+# ---------------------------------------------------------
+
+@lru_cache(maxsize=1)
+def get_embedding_model():
+    """Load the same embedding model used to build both stores."""
+
+    return SentenceTransformer(
+        EMBEDDING_MODEL_NAME,
+        device="cpu"
+    )
+
+
+@lru_cache(maxsize=1)
+def get_chroma_client():
+    """Connect to the existing persistent Chroma database."""
+
+    return chromadb.PersistentClient(
+        path=str(CHROMA_PATH)
+    )
+
+
+@lru_cache(maxsize=1)
+def get_collections():
+    """Connect to the existing MITRE and NIST collections."""
+
+    client = get_chroma_client()
+
+    mitre = client.get_collection(
+        name=MITRE_COLLECTION_NAME
+    )
+
+    nist = client.get_collection(
+        name=NIST_COLLECTION_NAME
+    )
+
+    return mitre, nist
+
+
+# ---------------------------------------------------------
+# Empty result helper
+# ---------------------------------------------------------
+
+def empty_collection_result():
+    return {
+        "ids": [[]],
+        "documents": [[]],
+        "metadatas": [[]],
+        "distances": [[]]
+    }
+
+
+# ---------------------------------------------------------
+# Main retrieval function
+# ---------------------------------------------------------
+
 def retrieve_knowledge(incident, top_k=5):
     """
     Retrieve MITRE and NIST knowledge independently.
 
-    A failure in one collection does not prevent querying the other.
-    Embedding failures affect both collections.
+    Uses the same embedding model and persistent Chroma
+    collections used during vector-store construction.
     """
+
+    if not isinstance(incident, str) or not incident.strip():
+        raise ValueError("Incident must be a non-empty string.")
+
+    if (
+        not isinstance(top_k, int)
+        or isinstance(top_k, bool)
+        or top_k < 1
+    ):
+        raise ValueError("top_k must be a positive integer.")
 
     results = {
         "incident": incident,
@@ -18,13 +110,16 @@ def retrieve_knowledge(incident, top_k=5):
         }
     }
 
-    if not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1:
-        raise ValueError("top_k must be a positive integer.")
+    # -----------------------------------------------------
+    # 1. Generate query embedding
+    # -----------------------------------------------------
 
-    # Generate the incident embedding.
     try:
+        embedding_model = get_embedding_model()
+
         query_embedding = embedding_model.encode(
-            incident
+            incident,
+            show_progress_bar=False
         ).tolist()
 
     except Exception as error:
@@ -33,7 +128,27 @@ def retrieve_knowledge(incident, top_k=5):
         )
         return results
 
-    # Query MITRE independently.
+    # -----------------------------------------------------
+    # 2. Connect to existing collections
+    # -----------------------------------------------------
+
+    try:
+        mitre_collection, nist_collection = get_collections()
+
+    except Exception as error:
+        error_message = (
+            f"{type(error).__name__}: {error}"
+        )
+
+        results["retrieval_errors"]["mitre"] = error_message
+        results["retrieval_errors"]["nist"] = error_message
+
+        return results
+
+    # -----------------------------------------------------
+    # 3. Retrieve MITRE techniques
+    # -----------------------------------------------------
+
     try:
         count = mitre_collection.count()
 
@@ -48,19 +163,17 @@ def retrieve_knowledge(incident, top_k=5):
                 ]
             )
         else:
-            results["mitre"] = {
-                "ids": [[]],
-                "documents": [[]],
-                "metadatas": [[]],
-                "distances": [[]]
-            }
+            results["mitre"] = empty_collection_result()
 
     except Exception as error:
         results["retrieval_errors"]["mitre"] = (
             f"{type(error).__name__}: {error}"
         )
 
-    # Query NIST independently.
+    # -----------------------------------------------------
+    # 4. Retrieve NIST passages
+    # -----------------------------------------------------
+
     try:
         count = nist_collection.count()
 
@@ -75,12 +188,7 @@ def retrieve_knowledge(incident, top_k=5):
                 ]
             )
         else:
-            results["nist"] = {
-                "ids": [[]],
-                "documents": [[]],
-                "metadatas": [[]],
-                "distances": [[]]
-            }
+            results["nist"] = empty_collection_result()
 
     except Exception as error:
         results["retrieval_errors"]["nist"] = (

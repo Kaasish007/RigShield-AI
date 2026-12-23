@@ -8,7 +8,6 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-
 from intelligence.rag.retriever import retrieve_knowledge
 
 
@@ -84,6 +83,7 @@ def format_incident_for_retrieval(incident: dict) -> str:
         incident["observed_evidence"]
         + incident["initial_hypotheses"]
     )
+
     return "\n".join(parts)
 
 
@@ -101,13 +101,11 @@ def empty_collection_result() -> dict:
 
 
 def extract_records(results: Any) -> tuple:
-    """
-    Accept the current retriever dictionary or the older tuple format.
-    A failed source may be None; it is treated as an empty source.
-    """
+    """Accept the current retriever dictionary or older tuple format."""
 
     if isinstance(results, tuple) and len(results) == 2:
         mitre, nist = results
+
         return (
             mitre if mitre is not None else empty_collection_result(),
             nist if nist is not None else empty_collection_result(),
@@ -120,6 +118,7 @@ def extract_records(results: Any) -> tuple:
         "mitre",
         results.get("mitre_results", results.get("mitre_techniques")),
     )
+
     nist = results.get(
         "nist",
         results.get("nist_results", results.get("nist_chunks")),
@@ -146,23 +145,25 @@ def normalize_records(source: Any) -> list:
     if not isinstance(source, dict):
         return []
 
-    # Chroma query results use nested lists.
     ids = source.get("ids") or [[]]
     documents = source.get("documents") or [[]]
     metadatas = source.get("metadatas") or [[]]
     distances = source.get("distances") or [[]]
 
     ids = ids[0] if ids and isinstance(ids[0], list) else ids
+
     documents = (
         documents[0]
         if documents and isinstance(documents[0], list)
         else documents
     )
+
     metadatas = (
         metadatas[0]
         if metadatas and isinstance(metadatas[0], list)
         else metadatas
     )
+
     distances = (
         distances[0]
         if distances and isinstance(distances[0], list)
@@ -227,7 +228,11 @@ def prepare_sources(results: Any) -> dict:
         metadata, document = get_record_details(record)
 
         technique_id = metadata.get("mitre_id")
-        if not isinstance(technique_id, str) or not technique_id.strip():
+
+        if (
+            not isinstance(technique_id, str)
+            or not technique_id.strip()
+        ):
             continue
 
         techniques[technique_id] = {
@@ -295,13 +300,17 @@ def build_prompt(incident: dict, sources: dict) -> str:
         mitre_context.append({
             "mitre_id": technique["technique_id"],
             "name": technique["name"],
-            "description": technique["description"][:MAX_NIST_PASSAGE_CHARS],
+            "description": technique["description"][
+                :MAX_NIST_PASSAGE_CHARS
+            ],
         })
 
     nist_context = [
         {
             "page": passage["page"],
-            "content": passage["content"][:MAX_NIST_PASSAGE_CHARS],
+            "content": passage["content"][
+                :MAX_NIST_PASSAGE_CHARS
+            ],
         }
         for passage in sources["nist_passages"]
     ]
@@ -389,7 +398,12 @@ def analyze_with_qwen(prompt: str) -> str:
     except (TimeoutError, socket.timeout) as exc:
         raise RuntimeError("Ollama request timed out.") from exc
 
-    except (KeyError, TypeError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (
+        KeyError,
+        TypeError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+    ) as exc:
         raise RuntimeError(
             f"Ollama returned an invalid response: {exc}"
         ) from exc
@@ -450,7 +464,9 @@ def build_base_result(incident: dict, sources: dict) -> dict:
     nist_passages = [
         {
             "page": passage["page"],
-            "excerpt": passage["content"][:MAX_NIST_PASSAGE_CHARS],
+            "excerpt": passage["content"][
+                :MAX_NIST_PASSAGE_CHARS
+            ],
             "citation_status": "retrieved_context_not_verified_guidance",
         }
         for passage in sources["nist_passages"]
@@ -494,6 +510,7 @@ def validate_analysis(
 
     try:
         parsed = json.loads(raw_output)
+
     except (json.JSONDecodeError, TypeError):
         result = build_base_result(incident, sources)
         result["status"] = "partial"
@@ -506,6 +523,7 @@ def validate_analysis(
             "summary": None,
             "summary_status": "unavailable",
         }
+
         return result
 
     if not isinstance(parsed, dict):
@@ -520,6 +538,7 @@ def validate_analysis(
             "summary": None,
             "summary_status": "unavailable",
         }
+
         return result
 
     summary = parsed.get("incident_summary")
@@ -530,13 +549,18 @@ def validate_analysis(
         isinstance(summary, str)
         and isinstance(nist_summary, str)
         and isinstance(llm_uncertainties, list)
-        and all(isinstance(item, str) for item in llm_uncertainties)
+        and all(
+            isinstance(item, str)
+            for item in llm_uncertainties
+        )
     )
 
     if not valid:
         result = build_base_result(incident, sources)
         result["status"] = "partial"
-        result["error"] = "Qwen output did not match the expected schema."
+        result["error"] = (
+            "Qwen output did not match the expected schema."
+        )
         result["raw_output"] = str(raw_output)[:MAX_RAW_OUTPUT_CHARS]
         result["llm_status"] = "invalid_output"
         result["llm_uncertainties"] = []
@@ -545,21 +569,21 @@ def validate_analysis(
             "summary": None,
             "summary_status": "unavailable",
         }
+
         return result
 
     result = build_base_result(incident, sources)
 
-    # Preserve the original evidence-derived summary in the trusted field.
-    # Store the model's summary separately as an unverified draft.
     result["llm_status"] = "success"
     result["llm_draft"] = summary
     result["llm_uncertainties"] = llm_uncertainties
+
     result["nist_context"] = {
         "summary": nist_summary,
         "summary_status": "llm_unverified",
     }
 
-    # Original unknowns remain unchanged.
+    # Preserve the original unknowns.
     result["uncertainties"] = list(incident["unknowns"])
 
     return result
@@ -571,17 +595,22 @@ def build_failure_result(
     error: str,
     retrieval_errors: dict | None = None,
 ) -> dict:
+
     result = build_base_result(incident, sources)
+
     result["status"] = "failed"
     result["error"] = error
     result["llm_status"] = "not_called"
     result["llm_draft"] = None
     result["llm_uncertainties"] = []
+
     result["nist_context"] = {
         "summary": None,
         "summary_status": "unavailable",
     }
+
     result["retrieval_errors"] = retrieval_errors or {}
+
     return result
 
 
@@ -594,7 +623,11 @@ def run_rag_pipeline(incident_input: Any) -> dict:
     query = format_incident_for_retrieval(incident)
 
     try:
-        retrieval_results = retrieve_knowledge(query, top_k=5)
+        retrieval_results = retrieve_knowledge(
+            query,
+            top_k=5,
+        )
+
     except Exception as exc:
         return build_failure_result(
             incident,
@@ -606,18 +639,21 @@ def run_rag_pipeline(incident_input: Any) -> dict:
 
     try:
         sources = prepare_sources(retrieval_results)
+
     except Exception as exc:
         return build_failure_result(
             incident,
             {"techniques": {}, "nist_passages": []},
-            f"Could not process retrieval results: {type(exc).__name__}: {exc}",
+            (
+                "Could not process retrieval results: "
+                f"{type(exc).__name__}: {exc}"
+            ),
             retrieval_errors,
         )
 
     mitre_available = bool(sources["techniques"])
     nist_available = bool(sources["nist_passages"])
 
-    # Neither source has usable records: do not call the LLM.
     if not mitre_available and not nist_available:
         return build_failure_result(
             incident,
@@ -626,7 +662,6 @@ def run_rag_pipeline(incident_input: Any) -> dict:
             retrieval_errors,
         )
 
-    # A single source is sufficient for a cautious partial analysis.
     source_status = (
         "success"
         if mitre_available and nist_available
@@ -636,8 +671,10 @@ def run_rag_pipeline(incident_input: Any) -> dict:
     try:
         prompt = build_prompt(incident, sources)
         raw_output = analyze_with_qwen(prompt)
+
     except Exception as exc:
         result = build_base_result(incident, sources)
+
         result["status"] = "partial"
         result["error"] = (
             f"Qwen analysis failed: {type(exc).__name__}: {exc}"
@@ -645,20 +682,27 @@ def run_rag_pipeline(incident_input: Any) -> dict:
         result["llm_status"] = "failed"
         result["llm_draft"] = None
         result["llm_uncertainties"] = []
+
         result["nist_context"] = {
             "summary": None,
             "summary_status": "unavailable",
         }
+
         result["retrieval_errors"] = retrieval_errors
+
         return result
 
-    result = validate_analysis(raw_output, incident, sources)
+    result = validate_analysis(
+        raw_output,
+        incident,
+        sources,
+    )
 
-    # A missing source means the complete two-source retrieval did not succeed.
     if source_status == "partial" and result["status"] == "success":
         result["status"] = "partial"
 
     result["retrieval_errors"] = retrieval_errors
+
     result["retrieval"] = {
         "mitre_records": len(sources["techniques"]),
         "nist_passages": len(sources["nist_passages"]),
@@ -677,12 +721,7 @@ def save_analysis(
     analysis: dict,
     output_path: str | Path | None = None,
 ) -> Path:
-    """
-    Save JSON atomically.
-
-    The temporary file is created in the destination directory so
-    os.replace() can replace the destination on the same filesystem.
-    """
+    """Save JSON atomically."""
 
     destination = Path(output_path) if output_path else OUTPUT_PATH
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -698,6 +737,7 @@ def save_analysis(
             suffix=".tmp",
             delete=False,
         ) as temporary_file:
+
             temporary_path = Path(temporary_file.name)
 
             json.dump(
@@ -706,10 +746,12 @@ def save_analysis(
                 indent=4,
                 ensure_ascii=False,
             )
+
             temporary_file.flush()
             os.fsync(temporary_file.fileno())
 
         os.replace(temporary_path, destination)
+
         return destination
 
     except Exception:
@@ -718,6 +760,7 @@ def save_analysis(
                 temporary_path.unlink(missing_ok=True)
             except OSError:
                 pass
+
         raise
 
 
@@ -726,6 +769,7 @@ def save_analysis(
 # ---------------------------------------------------------------------
 
 if __name__ == "__main__":
+
     synthetic_incident = {
         "incident_id": "SYN-001",
         "observed_evidence": [
@@ -748,10 +792,15 @@ if __name__ == "__main__":
         print(json.dumps(analysis_result, indent=4))
 
         saved_path = save_analysis(analysis_result)
+
         print(f"\nAnalysis saved to: {saved_path}")
         print(f"Pipeline status: {analysis_result['status']}")
 
     except (TypeError, ValueError) as exc:
         print(f"Invalid incident input: {exc}")
+
     except Exception as exc:
-        print(f"Unexpected pipeline error: {type(exc).__name__}: {exc}")
+        print(
+            f"Unexpected pipeline error: "
+            f"{type(exc).__name__}: {exc}"
+        )

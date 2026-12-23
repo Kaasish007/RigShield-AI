@@ -69,7 +69,9 @@ RETRIEVAL = {
 
 QWEN_ANSWER = {
     "incident_summary": "Unusual commands were sent to a PLC.",
-    "nist_context_summary": "The retrieved material provides general OT security background.",
+    "nist_context_summary": (
+        "The retrieved material provides general OT security background."
+    ),
     "uncertainties": [
         "The source of the commands remains unclear."
     ]
@@ -255,12 +257,13 @@ class RAGPipelineTests(unittest.TestCase):
             42
         )
 
-        # Recommendations must require human approval.
+        # Current pipeline contract:
+        # recommendations are investigation recommendations.
         self.assertTrue(
-            len(result["recommendations"]) > 0
+            len(result["investigation_recommendations"]) > 0
         )
 
-        for recommendation in result["recommendations"]:
+        for recommendation in result["investigation_recommendations"]:
 
             self.assertTrue(
                 recommendation["human_approval_required"]
@@ -350,13 +353,14 @@ class RAGPipelineTests(unittest.TestCase):
             risk_result
         )
 
+        # Current Risk Engine contract uses minimum/maximum.
         self.assertEqual(
-            risk_result["score_range"]["min"],
+            risk_result["score_range"]["minimum"],
             8
         )
 
         self.assertEqual(
-            risk_result["score_range"]["max"],
+            risk_result["score_range"]["maximum"],
             88
         )
 
